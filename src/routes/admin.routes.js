@@ -1,9 +1,14 @@
 import { Router } from "express";
 import mongoose from "mongoose";
 import { Category } from "../models/Category.js";
+import { CollectionRequest } from "../models/CollectionRequest.js";
 import { ServiceArea } from "../models/ServiceArea.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { AppError, asyncHandler } from "../utils/AppError.js";
+import {
+  buildRequestListQuery,
+  serializeRequest,
+} from "../utils/requests.js";
 import { serializeCategory } from "./category.routes.js";
 import { serializeArea } from "./area.routes.js";
 
@@ -427,6 +432,33 @@ router.delete(
       data: { action: "deleted", id: String(area._id) },
       message: "Service area deleted successfully.",
     });
+  })
+);
+
+/* --------------------------- Collection requests -------------------------- */
+
+router.get(
+  "/requests",
+  asyncHandler(async (req, res) => {
+    const { filter, sort } = buildRequestListQuery(req.query, [
+      "requestNumber",
+      "customer.name",
+      "customer.email",
+    ]);
+    const requests = await CollectionRequest.find(filter).sort(sort).lean();
+    res.json({ success: true, data: requests.map(serializeRequest) });
+  })
+);
+
+router.get(
+  "/requests/:id",
+  asyncHandler(async (req, res) => {
+    assertObjectId(req.params.id, "request identifier");
+    const request = await CollectionRequest.findById(req.params.id).lean();
+    if (!request) {
+      throw new AppError(404, "Collection request not found", "REQUEST_NOT_FOUND");
+    }
+    res.json({ success: true, data: serializeRequest(request) });
   })
 );
 

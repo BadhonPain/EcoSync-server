@@ -5,12 +5,10 @@ import { errorHandler, notFoundHandler } from "./middleware/error.js";
 import adminRoutes from "./routes/admin.routes.js";
 import areaRoutes from "./routes/area.routes.js";
 import categoryRoutes from "./routes/category.routes.js";
+import customerRoutes from "./routes/customer.routes.js";
 import healthRoutes from "./routes/health.routes.js";
 import meRoutes from "./routes/me.routes.js";
-import {
-  customerRouter,
-  operatorRouter,
-} from "./routes/role-placeholder.routes.js";
+import { operatorRouter } from "./routes/role-placeholder.routes.js";
 import { AppError } from "./utils/AppError.js";
 
 const app = express();
@@ -40,7 +38,7 @@ app.use("/api", healthRoutes);
 app.use("/api", meRoutes);
 app.use("/api", categoryRoutes);
 app.use("/api", areaRoutes);
-app.use("/api/customer", customerRouter);
+app.use("/api/customer", customerRoutes);
 app.use("/api/operator", operatorRouter);
 app.use("/api/admin", adminRoutes);
 
