@@ -9,7 +9,8 @@ import categoryRoutes from "./routes/category.routes.js";
 import customerRoutes from "./routes/customer.routes.js";
 import healthRoutes from "./routes/health.routes.js";
 import meRoutes from "./routes/me.routes.js";
-import { operatorRouter } from "./routes/role-placeholder.routes.js";
+import operatorRoutes from "./routes/operator.routes.js";
+import { paymentRouter, paymentWebhookRouter } from "./routes/payment.routes.js";
 import { AppError } from "./utils/AppError.js";
 
 const app = express();
@@ -32,6 +33,9 @@ app.use(
   })
 );
 
+// Stripe webhook must receive the raw request body for signature verification.
+app.use("/api/payments", paymentWebhookRouter);
+
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
@@ -40,7 +44,8 @@ app.use("/api", meRoutes);
 app.use("/api", categoryRoutes);
 app.use("/api", areaRoutes);
 app.use("/api/customer", customerRoutes);
-app.use("/api/operator", operatorRouter);
+app.use("/api/operator", operatorRoutes);
+app.use("/api/payments", paymentRouter);
 app.use("/api/admin", adminRoutes);
 app.use("/api/admin", adminOperatorRoutes);
 

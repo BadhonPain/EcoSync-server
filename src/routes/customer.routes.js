@@ -477,4 +477,68 @@ router.patch(
   })
 );
 
+router.post(
+  "/requests/:id/pay",
+  asyncHandler(async (req, res) => {
+    assertObjectId(req.params.id, "request identifier");
+    const outcome = asString(req.body?.outcome || "success").toLowerCase();
+    if (!["success", "failed", "pending"].includes(outcome)) {
+      throw validationError("outcome", "Payment outcome must be success, failed, or pending.");
+    }
+
+    const customerId = new mongoose.Types.ObjectId(req.user.id);
+    const request = await CollectionRequest.findOne({
+      _id: new mongoose.Types.ObjectId(req.params.id),
+      "customer.userId": customerId,
+    }).lean();
+
+    if (!request) {
+      throw new AppError(404, "Collection request not found", "REQUEST_NOT_FOUND");
+    }
+    if (request.status !== "AWAITING_PAYMENT") {
+      throw new AppError(
+        409,
+        "Payment is only available for requests that are awaiting payment.",
+        "PAYMENT_NOT_AVAILABLE",
+        { status: request.status, paymentStatus: request.paymentStatus }
+      );
+    }
+
+    const now = new Date();
+    let set;
+    let history;
+    let message;
+
+    if (outcome === "pending") {
+      set = { paymentStatus: "PENDING" };
+      history = { status: request.status, at: now, note: "Payment initiated and pending confirmation" };
+      message = "Payment is pending confirmation.";
+    } else if (outcome === "failed") {
+      set = { paymentStatus: "FAILED" };
+      history = { status: request.status, at: now, note: "Payment attempt failed" };
+      message = "Payment failed. You can try again.";
+    } else {
+      set = { status: "PAID", paymentStatus: "PAID" };
+      history = { status: "PAID", at: now, note: "Customer payment completed" };
+      message = "Payment completed successfully.";
+    }
+
+    const updated = await CollectionRequest.findOneAndUpdate(
+      {
+        _id: request._id,
+        "customer.userId": customerId,
+        status: "AWAITING_PAYMENT",
+      },
+      { $set: set, $push: { statusHistory: history } },
+      { new: true }
+    ).lean();
+
+    if (!updated) {
+      throw new AppError(409, "This request was updated by another action. Refresh and try again.", "REQUEST_CONFLICT");
+    }
+
+    res.json({ success: true, data: serializeRequest(updated), message });
+  })
+);
+
 export default router;

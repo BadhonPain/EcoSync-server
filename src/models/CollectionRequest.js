@@ -193,6 +193,20 @@ const collectionRequestSchema = new mongoose.Schema(
       type: operatorAssignmentSchema,
       default: null,
     },
+    collectedAt: {
+      type: Date,
+      default: null,
+    },
+    collectionNotes: {
+      type: String,
+      trim: true,
+      default: null,
+      maxlength: [500, "Collection notes cannot exceed 500 characters"],
+    },
+    recyclingSummary: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
     statusHistory: {
       type: [statusHistorySchema],
       default: [],

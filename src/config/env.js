@@ -23,14 +23,22 @@ const corsOrigins = (
   .map((origin) => trimTrailingSlash(origin.trim()))
   .filter(Boolean);
 
+const clientUrl = trimTrailingSlash(
+  process.env.CLIENT_URL?.trim() || corsOrigins[0] || "http://localhost:3000"
+);
+
 export const env = {
   nodeEnv: process.env.NODE_ENV?.trim() || "development",
   port: Number(process.env.PORT || 5000),
   mongodbUri: required("MONGODB_URI"),
   dbName: process.env.DB_NAME?.trim() || "ecosync-db",
   authUrl,
+  clientUrl,
   jwksUrl: `${authUrl}/api/auth/jwks`,
   corsOrigins,
   jwtIssuer: process.env.JWT_ISSUER?.trim() || "ecosync-client",
   jwtAudience: process.env.JWT_AUDIENCE?.trim() || "ecosync-api",
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY?.trim() || "",
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET?.trim() || "",
+  stripeCurrency: (process.env.STRIPE_CURRENCY?.trim() || "usd").toLowerCase(),
 };
