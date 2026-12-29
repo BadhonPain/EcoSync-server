@@ -10,6 +10,7 @@ import {
   CANCELLABLE_REQUEST_STATUSES,
   MAX_REQUEST_ITEMS,
   PICKUP_TIME_SLOTS,
+  REQUEST_STATUSES,
   buildRequestListQuery,
   serializeRequest,
 } from "../utils/requests.js";
@@ -266,21 +267,76 @@ async function buildRequestPayload(body, user) {
   };
 }
 
-// Retained for role-access smoke checks on the customer workspace.
-router.get("/overview", (req, res) => {
-  res.json({
-    success: true,
-    data: {
-      role: "customer",
-      message: "Customer API access verified",
-      user: {
-        id: req.user.id,
-        name: req.user.name,
-        email: req.user.email,
+/**
+ * Dashboard overview for the logged-in customer. Every number is derived from
+ * that customer's own collection requests.
+ */
+router.get(
+  "/overview",
+  asyncHandler(async (req, res) => {
+    const customerId = new mongoose.Types.ObjectId(req.user.id);
+    const requests = await CollectionRequest.find({ "customer.userId": customerId })
+      .sort({ createdAt: -1, _id: -1 })
+      .lean();
+
+    const statusCounts = Object.fromEntries(
+      REQUEST_STATUSES.map((status) => [status, 0])
+    );
+    let totalWasteCollectedKg = 0;
+    let totalAmountPaid = 0;
+
+    for (const request of requests) {
+      if (typeof request.status === "string") {
+        statusCounts[request.status] = (statusCounts[request.status] ?? 0) + 1;
+      }
+
+      for (const item of request.items ?? []) {
+        if (
+          typeof item.actualWeightKg === "number" &&
+          Number.isFinite(item.actualWeightKg)
+        ) {
+          totalWasteCollectedKg += item.actualWeightKg;
+        }
+      }
+
+      if (request.paymentStatus === "PAID") {
+        const paidAmount = Number.isFinite(request.finalTotal)
+          ? request.finalTotal
+          : Number.isFinite(request.estimatedTotal)
+            ? request.estimatedTotal
+            : 0;
+        totalAmountPaid += paidAmount;
+      }
+    }
+
+    res.json({
+      success: true,
+      data: {
+        role: "customer",
+        message: "Customer overview loaded",
+        user: {
+          id: req.user.id,
+          name: req.user.name,
+          email: req.user.email,
+          phoneNumber: req.user.phoneNumber ?? null,
+        },
+        stats: {
+          totalRequests: requests.length,
+          pendingRequests:
+            (statusCounts.REQUESTED ?? 0) + (statusCounts.APPROVED ?? 0),
+          scheduledPickups: statusCounts.SCHEDULED ?? 0,
+          completedCollections: statusCounts.COMPLETED ?? 0,
+          totalWasteCollectedKg:
+            Math.round((totalWasteCollectedKg + Number.EPSILON) * 100) / 100,
+          totalAmountPaid: roundMoney(totalAmountPaid),
+        },
+        statusCounts,
+        recentRequests: requests.slice(0, 5).map(serializeRequest),
+        generatedAt: new Date().toISOString(),
       },
-    },
-  });
-});
+    });
+  })
+);
 
 router.post(
   "/requests",
