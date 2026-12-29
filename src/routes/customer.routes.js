@@ -434,6 +434,9 @@ router.patch(
           status: "CANCELLED",
           cancelledAt: now,
           cancellationReason: reason || null,
+          operator: null,
+          scheduledDate: null,
+          scheduledTimeSlot: null,
         },
         $push: {
           statusHistory: {

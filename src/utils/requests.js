@@ -8,6 +8,7 @@ export const REQUEST_STATUSES = [
   "AWAITING_PAYMENT",
   "PAID",
   "COMPLETED",
+  "REJECTED",
   "CANCELLED",
 ];
 
@@ -16,6 +17,14 @@ export const CANCELLABLE_REQUEST_STATUSES = [
   "APPROVED",
   "SCHEDULED",
 ];
+
+export const REJECTABLE_REQUEST_STATUSES = [
+  "REQUESTED",
+  "APPROVED",
+  "SCHEDULED",
+];
+
+export const REASSIGNABLE_REQUEST_STATUSES = ["APPROVED", "SCHEDULED"];
 
 export const PAYMENT_STATUSES = ["UNPAID", "PAID", "REFUNDED"];
 
@@ -89,6 +98,8 @@ export function serializeRequest(request) {
     })),
     cancelledAt: toIso(source.cancelledAt),
     cancellationReason: source.cancellationReason ?? null,
+    rejectedAt: toIso(source.rejectedAt),
+    rejectionReason: source.rejectionReason ?? null,
     collectedAt: toIso(source.collectedAt),
     collectionNotes: source.collectionNotes ?? null,
     recyclingSummary: source.recyclingSummary ?? null,

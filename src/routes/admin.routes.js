@@ -1,11 +1,15 @@
 import { Router } from "express";
 import mongoose from "mongoose";
+import { getDb } from "../db/mongo.js";
 import { Category } from "../models/Category.js";
 import { CollectionRequest } from "../models/CollectionRequest.js";
 import { ServiceArea } from "../models/ServiceArea.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { AppError, asyncHandler } from "../utils/AppError.js";
 import {
+  CANCELLABLE_REQUEST_STATUSES,
+  REASSIGNABLE_REQUEST_STATUSES,
+  REJECTABLE_REQUEST_STATUSES,
   buildRequestListQuery,
   serializeRequest,
 } from "../utils/requests.js";
@@ -437,6 +441,108 @@ router.delete(
 
 /* --------------------------- Collection requests -------------------------- */
 
+// Requests in these statuses carry actual collection data or payment state.
+const RECORD_REQUEST_STATUSES = [
+  "COLLECTED",
+  "AWAITING_PAYMENT",
+  "PAID",
+  "COMPLETED",
+];
+
+// Statuses that may be deleted, provided no collection/payment record exists.
+const DELETABLE_REQUEST_STATUSES = [
+  "REQUESTED",
+  "APPROVED",
+  "SCHEDULED",
+  "REJECTED",
+  "CANCELLED",
+];
+
+function validationError(field, message) {
+  return new AppError(400, message, "VALIDATION_ERROR", { [field]: message });
+}
+
+function requestHasRecords(request) {
+  if (RECORD_REQUEST_STATUSES.includes(request.status)) return true;
+  if (request.collectedAt) return true;
+  if (request.finalTotal !== null && request.finalTotal !== undefined) {
+    return true;
+  }
+  if (request.paymentStatus && request.paymentStatus !== "UNPAID") return true;
+  return (request.items ?? []).some(
+    (item) =>
+      item.actualWeightKg !== null && item.actualWeightKg !== undefined
+  );
+}
+
+async function loadRequestOrThrow(id) {
+  assertObjectId(id, "request identifier");
+  const request = await CollectionRequest.findById(id).lean();
+  if (!request) {
+    throw new AppError(404, "Collection request not found", "REQUEST_NOT_FOUND");
+  }
+  return request;
+}
+
+async function findAssignableOperator(operatorIdRaw) {
+  const operatorId = asString(operatorIdRaw);
+  if (!mongoose.isValidObjectId(operatorId)) {
+    throw validationError("operatorId", "Select a valid operator.");
+  }
+
+  const operator = await getDb()
+    .collection("user")
+    .findOne({
+      _id: new mongoose.Types.ObjectId(operatorId),
+      role: "operator",
+    });
+
+  if (!operator) {
+    throw new AppError(404, "Operator not found", "OPERATOR_NOT_FOUND", {
+      operatorId: "The selected operator no longer exists",
+    });
+  }
+  if (operator.banned) {
+    throw new AppError(
+      400,
+      "The selected operator account is deactivated. Choose an active operator.",
+      "OPERATOR_INACTIVE",
+      { operatorId: "Select an active operator" }
+    );
+  }
+  return operator;
+}
+
+function buildOperatorSnapshot(operator, assignedAt = new Date()) {
+  return {
+    operatorId: operator._id,
+    name: operator.name ?? "",
+    email: operator.email ?? "",
+    phoneNumber: operator.phoneNumber ?? null,
+    assignedAt,
+  };
+}
+
+async function updateRequestFromStatus(requestId, expectedStatus, update) {
+  const updated = await CollectionRequest.findOneAndUpdate(
+    {
+      _id: new mongoose.Types.ObjectId(requestId),
+      status: expectedStatus,
+    },
+    update,
+    { new: true }
+  ).lean();
+
+  if (!updated) {
+    throw new AppError(
+      409,
+      "This request was updated by another action. Refresh and try again.",
+      "REQUEST_CONFLICT"
+    );
+  }
+  return updated;
+}
+
 router.get(
   "/requests",
   asyncHandler(async (req, res) => {
@@ -459,6 +565,261 @@ router.get(
       throw new AppError(404, "Collection request not found", "REQUEST_NOT_FOUND");
     }
     res.json({ success: true, data: serializeRequest(request) });
+  })
+);
+
+router.post(
+  "/requests/:id/approve",
+  asyncHandler(async (req, res) => {
+    const existing = await loadRequestOrThrow(req.params.id);
+    const operator = await findAssignableOperator(req.body?.operatorId);
+
+    if (existing.status !== "REQUESTED") {
+      throw new AppError(
+        409,
+        "Only requests awaiting review (Requested) can be approved and assigned.",
+        "REQUEST_NOT_APPROVABLE",
+        { status: existing.status }
+      );
+    }
+
+    const now = new Date();
+    const operatorName = operator.name || operator.email;
+    const updated = await updateRequestFromStatus(
+      existing._id,
+      "REQUESTED",
+      {
+        $set: {
+          status: "APPROVED",
+          operator: buildOperatorSnapshot(operator, now),
+          rejectionReason: null,
+          rejectedAt: null,
+        },
+        $push: {
+          statusHistory: {
+            status: "APPROVED",
+            at: now,
+            note: `Approved and assigned to ${operatorName}`.slice(0, 300),
+          },
+        },
+      }
+    );
+
+    res.json({
+      success: true,
+      data: serializeRequest(updated),
+      message: `Request approved and assigned to ${operatorName}.`,
+    });
+  })
+);
+
+router.patch(
+  "/requests/:id/reassign",
+  asyncHandler(async (req, res) => {
+    const existing = await loadRequestOrThrow(req.params.id);
+    const operator = await findAssignableOperator(req.body?.operatorId);
+
+    if (!REASSIGNABLE_REQUEST_STATUSES.includes(existing.status)) {
+      throw new AppError(
+        409,
+        "Operators can only be reassigned before collection starts (Approved or Scheduled requests).",
+        "REQUEST_NOT_REASSIGNABLE",
+        { status: existing.status }
+      );
+    }
+
+    const currentOperatorId = existing.operator?.operatorId
+      ? String(existing.operator.operatorId)
+      : null;
+    if (currentOperatorId === String(operator._id)) {
+      throw new AppError(
+        400,
+        "This operator is already assigned to the request. Choose a different operator.",
+        "SAME_OPERATOR",
+        { operatorId: "Select a different operator" }
+      );
+    }
+
+    const now = new Date();
+    const previousName =
+      existing.operator?.name || existing.operator?.email || null;
+    const nextName = operator.name || operator.email;
+    const note = previousName
+      ? `Operator reassigned from ${previousName} to ${nextName}`
+      : `Operator assigned to ${nextName}`;
+
+    const updated = await updateRequestFromStatus(existing._id, existing.status, {
+      $set: {
+        operator: buildOperatorSnapshot(operator, now),
+        rejectionReason: null,
+        rejectedAt: null,
+      },
+      $push: {
+        statusHistory: {
+          status: existing.status,
+          at: now,
+          note: note.slice(0, 300),
+        },
+      },
+    });
+
+    res.json({
+      success: true,
+      data: serializeRequest(updated),
+      message: `Operator reassigned to ${nextName}.`,
+    });
+  })
+);
+
+router.patch(
+  "/requests/:id/reject",
+  asyncHandler(async (req, res) => {
+    const existing = await loadRequestOrThrow(req.params.id);
+
+    if (!REJECTABLE_REQUEST_STATUSES.includes(existing.status)) {
+      throw new AppError(
+        409,
+        "Only requests where collection has not started can be rejected.",
+        "REQUEST_NOT_REJECTABLE",
+        { status: existing.status }
+      );
+    }
+
+    const reason = asString(req.body?.reason);
+    if (reason.length < 3 || reason.length > 300) {
+      throw validationError(
+        "reason",
+        "Enter a rejection reason between 3 and 300 characters."
+      );
+    }
+
+    const now = new Date();
+    const previousOperator =
+      existing.operator?.name || existing.operator?.email || null;
+    const note = `Rejected by admin${
+      previousOperator ? ` (previously assigned to ${previousOperator})` : ""
+    }: ${reason}`;
+
+    const updated = await updateRequestFromStatus(existing._id, existing.status, {
+      $set: {
+        status: "REJECTED",
+        rejectionReason: reason,
+        rejectedAt: now,
+        operator: null,
+        scheduledDate: null,
+        scheduledTimeSlot: null,
+      },
+      $push: {
+        statusHistory: {
+          status: "REJECTED",
+          at: now,
+          note: note.slice(0, 300),
+        },
+      },
+    });
+
+    res.json({
+      success: true,
+      data: serializeRequest(updated),
+      message: "Request rejected and the rejection reason was saved.",
+    });
+  })
+);
+
+router.patch(
+  "/requests/:id/cancel",
+  asyncHandler(async (req, res) => {
+    const existing = await loadRequestOrThrow(req.params.id);
+
+    if (!CANCELLABLE_REQUEST_STATUSES.includes(existing.status)) {
+      throw new AppError(
+        409,
+        "This request can no longer be cancelled because collection has already started or the request is closed.",
+        "REQUEST_NOT_CANCELLABLE",
+        { status: existing.status }
+      );
+    }
+
+    const reason = asString(req.body?.reason);
+    if (reason.length > 300) {
+      throw validationError(
+        "reason",
+        "Cancellation reason cannot exceed 300 characters."
+      );
+    }
+
+    const now = new Date();
+    const updated = await updateRequestFromStatus(existing._id, existing.status, {
+      $set: {
+        status: "CANCELLED",
+        cancelledAt: now,
+        cancellationReason: reason || null,
+        operator: null,
+        scheduledDate: null,
+        scheduledTimeSlot: null,
+      },
+      $push: {
+        statusHistory: {
+          status: "CANCELLED",
+          at: now,
+          note: reason || "Cancelled by admin",
+        },
+      },
+    });
+
+    res.json({
+      success: true,
+      data: serializeRequest(updated),
+      message: "Collection request cancelled successfully.",
+    });
+  })
+);
+
+router.delete(
+  "/requests/:id",
+  asyncHandler(async (req, res) => {
+    const existing = await loadRequestOrThrow(req.params.id);
+
+    if (requestHasRecords(existing)) {
+      throw new AppError(
+        409,
+        "This request contains collection or payment records and cannot be deleted.",
+        "REQUEST_HAS_RECORDS",
+        { status: existing.status, paymentStatus: existing.paymentStatus }
+      );
+    }
+
+    if (!DELETABLE_REQUEST_STATUSES.includes(existing.status)) {
+      throw new AppError(
+        409,
+        "This request can no longer be deleted.",
+        "REQUEST_NOT_DELETABLE",
+        { status: existing.status }
+      );
+    }
+
+    const deleted = await CollectionRequest.findOneAndDelete({
+      _id: existing._id,
+      status: { $in: DELETABLE_REQUEST_STATUSES },
+      collectedAt: null,
+      finalTotal: null,
+      paymentStatus: "UNPAID",
+      $nor: [{ items: { $elemMatch: { actualWeightKg: { $ne: null } } } }],
+    });
+
+    if (!deleted) {
+      throw new AppError(
+        409,
+        "This request changed and can no longer be deleted. Refresh and try again.",
+        "REQUEST_NOT_DELETABLE"
+      );
+    }
+
+    res.json({
+      success: true,
+      data: { action: "deleted", id: String(existing._id) },
+      message: "Collection request deleted successfully.",
+    });
   })
 );
 

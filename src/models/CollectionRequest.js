@@ -207,6 +207,16 @@ const collectionRequestSchema = new mongoose.Schema(
       default: null,
       maxlength: [300, "Cancellation reason cannot exceed 300 characters"],
     },
+    rejectedAt: {
+      type: Date,
+      default: null,
+    },
+    rejectionReason: {
+      type: String,
+      trim: true,
+      default: null,
+      maxlength: [300, "Rejection reason cannot exceed 300 characters"],
+    },
   },
   {
     timestamps: true,
