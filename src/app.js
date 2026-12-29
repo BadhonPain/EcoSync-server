@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import { env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
+import adminOperatorRoutes from "./routes/admin-operators.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import areaRoutes from "./routes/area.routes.js";
 import categoryRoutes from "./routes/category.routes.js";
@@ -41,6 +42,7 @@ app.use("/api", areaRoutes);
 app.use("/api/customer", customerRoutes);
 app.use("/api/operator", operatorRouter);
 app.use("/api/admin", adminRoutes);
+app.use("/api/admin", adminOperatorRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
