@@ -43,7 +43,7 @@ app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
 app.use("/api", healthRoutes);
 app.use("/api", meRoutes);
-app.use("/api", notificationRoutes);
+app.use("/api/notifications", notificationRoutes);
 app.use("/api", uploadRoutes);
 app.use("/api", categoryRoutes);
 app.use("/api", areaRoutes);

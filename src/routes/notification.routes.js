@@ -9,7 +9,7 @@ const router = Router();
 router.use(requireAuth);
 
 router.get(
-  "/notifications",
+  "/",
   asyncHandler(async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 50);
     const notifications = await Notification.find({
@@ -27,7 +27,7 @@ router.get(
 );
 
 router.patch(
-  "/notifications/read-all",
+  "/read-all",
   asyncHandler(async (req, res) => {
     await Notification.updateMany(
       { userId: new mongoose.Types.ObjectId(req.user.id), readAt: null },
