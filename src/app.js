@@ -2,11 +2,12 @@ import cors from "cors";
 import express from "express";
 import { env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
+import adminRoutes from "./routes/admin.routes.js";
+import areaRoutes from "./routes/area.routes.js";
 import categoryRoutes from "./routes/category.routes.js";
 import healthRoutes from "./routes/health.routes.js";
 import meRoutes from "./routes/me.routes.js";
 import {
-  adminRouter,
   customerRouter,
   operatorRouter,
 } from "./routes/role-placeholder.routes.js";
@@ -38,9 +39,10 @@ app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 app.use("/api", healthRoutes);
 app.use("/api", meRoutes);
 app.use("/api", categoryRoutes);
+app.use("/api", areaRoutes);
 app.use("/api/customer", customerRouter);
 app.use("/api/operator", operatorRouter);
-app.use("/api/admin", adminRouter);
+app.use("/api/admin", adminRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -36,6 +36,11 @@ export function errorHandler(err, _req, res, next) {
     statusCode = 400;
     code = "INVALID_IDENTIFIER";
     message = "The provided identifier is invalid";
+  } else if (err?.code === 11000) {
+    statusCode = 409;
+    code = "DUPLICATE_RESOURCE";
+    message = "A record with these details already exists";
+    details = err.keyValue;
   } else if (err?.type === "entity.parse.failed") {
     statusCode = 400;
     code = "INVALID_JSON";

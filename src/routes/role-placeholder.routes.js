@@ -27,4 +27,3 @@ function createRoleRouter(role) {
 
 export const customerRouter = createRoleRouter("customer");
 export const operatorRouter = createRoleRouter("operator");
-export const adminRouter = createRoleRouter("admin");

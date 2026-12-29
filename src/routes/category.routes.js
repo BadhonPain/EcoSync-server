@@ -4,7 +4,7 @@ import { AppError } from "../utils/AppError.js";
 
 const router = Router();
 
-function serializeCategory(category) {
+export function serializeCategory(category) {
   return {
     id: String(category._id),
     name: category.name,
