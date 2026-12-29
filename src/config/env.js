@@ -41,4 +41,5 @@ export const env = {
   stripeSecretKey: process.env.STRIPE_SECRET_KEY?.trim() || "",
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET?.trim() || "",
   stripeCurrency: (process.env.STRIPE_CURRENCY?.trim() || "usd").toLowerCase(),
+  imgbbApiKey: process.env.IMGBB_API_KEY?.trim() || "",
 };
