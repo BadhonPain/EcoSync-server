@@ -1,0 +1,46 @@
+import cors from "cors";
+import express from "express";
+import { env } from "./config/env.js";
+import { errorHandler, notFoundHandler } from "./middleware/error.js";
+import healthRoutes from "./routes/health.routes.js";
+import meRoutes from "./routes/me.routes.js";
+import {
+  adminRouter,
+  customerRouter,
+  operatorRouter,
+} from "./routes/role-placeholder.routes.js";
+import { AppError } from "./utils/AppError.js";
+
+const app = express();
+
+app.disable("x-powered-by");
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || env.corsOrigins.includes(origin.replace(/\/+$/, ""))) {
+        return callback(null, true);
+      }
+      return callback(
+        new AppError(403, "Origin is not allowed by CORS", "CORS_FORBIDDEN")
+      );
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
+
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+
+app.use("/api", healthRoutes);
+app.use("/api", meRoutes);
+app.use("/api/customer", customerRouter);
+app.use("/api/operator", operatorRouter);
+app.use("/api/admin", adminRouter);
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+export default app;
