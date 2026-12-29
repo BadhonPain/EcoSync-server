@@ -13,6 +13,7 @@ import {
   buildRequestListQuery,
   serializeRequest,
 } from "../utils/requests.js";
+import { createNotification } from "../utils/notifications.js";
 import { serializeCategory } from "./category.routes.js";
 import { serializeArea } from "./area.routes.js";
 
@@ -605,6 +606,27 @@ router.post(
       }
     );
 
+    await Promise.all([
+      createNotification({
+        userId: updated.customer.userId,
+        role: "customer",
+        type: "request.approved",
+        title: "Pickup request approved",
+        message: `Your request ${updated.requestNumber} was approved and assigned to an operator.`,
+        requestId: updated._id,
+        requestNumber: updated.requestNumber,
+      }),
+      createNotification({
+        userId: updated.operator.operatorId,
+        role: "operator",
+        type: "request.assigned",
+        title: "New request assigned",
+        message: `Request ${updated.requestNumber} was assigned to you.`,
+        requestId: updated._id,
+        requestNumber: updated.requestNumber,
+      }),
+    ]);
+
     res.json({
       success: true,
       data: serializeRequest(updated),
@@ -716,6 +738,16 @@ router.patch(
           note: note.slice(0, 300),
         },
       },
+    });
+
+    await createNotification({
+      userId: updated.customer.userId,
+      role: "customer",
+      type: "request.rejected",
+      title: "Pickup request rejected",
+      message: `Your request ${updated.requestNumber} was rejected. Reason: ${updated.rejectionReason}`,
+      requestId: updated._id,
+      requestNumber: updated.requestNumber,
     });
 
     res.json({

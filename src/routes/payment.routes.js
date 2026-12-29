@@ -7,6 +7,7 @@ import { requireAuth, requireRole } from "../middleware/auth.js";
 import { AppError, asyncHandler } from "../utils/AppError.js";
 import { serializeRequest } from "../utils/requests.js";
 import { getStripe, getStripeWebhookSecret } from "../utils/stripe.js";
+import { createNotification } from "../utils/notifications.js";
 
 export const paymentRouter = Router();
 export const paymentWebhookRouter = Router();
@@ -136,7 +137,7 @@ async function markPaidFromStripe({ requestId, amountTotal, currency, sessionId,
   if (sessionId) noteParts.push(`session ${sessionId}`);
   if (paymentIntentId) noteParts.push(`intent ${paymentIntentId}`);
 
-  return CollectionRequest.findOneAndUpdate(
+  const updated = await CollectionRequest.findOneAndUpdate(
     { _id: request._id, status: "AWAITING_PAYMENT" },
     {
       $set: { status: "PAID", paymentStatus: "PAID" },
@@ -144,6 +145,20 @@ async function markPaidFromStripe({ requestId, amountTotal, currency, sessionId,
     },
     { new: true }
   ).lean();
+
+  if (updated) {
+    await createNotification({
+      userId: updated.customer.userId,
+      role: "customer",
+      type: "payment.completed",
+      title: "Payment completed",
+      message: `Payment for request ${updated.requestNumber} was confirmed.`,
+      requestId: updated._id,
+      requestNumber: updated.requestNumber,
+    });
+  }
+
+  return updated;
 }
 
 async function markFailedFromStripe({ requestId, reason }) {

@@ -9,6 +9,7 @@ import categoryRoutes from "./routes/category.routes.js";
 import customerRoutes from "./routes/customer.routes.js";
 import healthRoutes from "./routes/health.routes.js";
 import meRoutes from "./routes/me.routes.js";
+import notificationRoutes from "./routes/notification.routes.js";
 import operatorRoutes from "./routes/operator.routes.js";
 import { paymentRouter, paymentWebhookRouter } from "./routes/payment.routes.js";
 import { AppError } from "./utils/AppError.js";
@@ -41,6 +42,7 @@ app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
 app.use("/api", healthRoutes);
 app.use("/api", meRoutes);
+app.use("/api", notificationRoutes);
 app.use("/api", categoryRoutes);
 app.use("/api", areaRoutes);
 app.use("/api/customer", customerRoutes);

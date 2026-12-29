@@ -9,6 +9,7 @@ import {
   buildRequestListQuery,
   serializeRequest,
 } from "../utils/requests.js";
+import { createNotification } from "../utils/notifications.js";
 
 const router = Router();
 router.use(requireAuth, requireRole("operator"));
@@ -209,6 +210,16 @@ router.patch(
           note: `Pickup scheduled for ${scheduledDate} (${scheduledTimeSlot})`.slice(0, 300),
         },
       },
+    });
+
+    await createNotification({
+      userId: updated.customer.userId,
+      role: "customer",
+      type: "request.scheduled",
+      title: "Pickup scheduled",
+      message: `Your request ${updated.requestNumber} is scheduled for ${updated.scheduledDate} (${updated.scheduledTimeSlot}).`,
+      requestId: updated._id,
+      requestNumber: updated.requestNumber,
     });
 
     res.json({ success: true, data: serializeRequest(updated), message: "Pickup scheduled successfully." });
