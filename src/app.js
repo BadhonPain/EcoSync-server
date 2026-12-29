@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import { env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
+import categoryRoutes from "./routes/category.routes.js";
 import healthRoutes from "./routes/health.routes.js";
 import meRoutes from "./routes/me.routes.js";
 import {
@@ -36,6 +37,7 @@ app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
 app.use("/api", healthRoutes);
 app.use("/api", meRoutes);
+app.use("/api", categoryRoutes);
 app.use("/api/customer", customerRouter);
 app.use("/api/operator", operatorRouter);
 app.use("/api/admin", adminRouter);

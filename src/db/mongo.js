@@ -3,11 +3,19 @@ import { env } from "../config/env.js";
 
 export async function connectDB() {
   mongoose.set("strictQuery", true);
-  await mongoose.connect(env.mongodbUri, {
+  const connection = await mongoose.connect(env.mongodbUri, {
     dbName: env.dbName,
     serverSelectionTimeoutMS: 10_000,
   });
-  return mongoose.connection;
+
+  // Confirm the connection can actually serve commands before accepting traffic.
+  await connection.connection.db.admin().ping();
+
+  console.log(
+    `[db] MongoDB connected (${connection.connection.host}/${connection.connection.name})`
+  );
+
+  return connection.connection;
 }
 
 export function getDb() {

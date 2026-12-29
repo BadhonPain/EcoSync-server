@@ -7,6 +7,7 @@ async function start() {
     await connectDB();
     const server = app.listen(env.port, () => {
       console.log(`[server] EcoSync API listening on http://localhost:${env.port}`);
+      console.log(`[server] Health check: http://localhost:${env.port}/api/health`);
     });
 
     const shutdown = async (signal) => {
