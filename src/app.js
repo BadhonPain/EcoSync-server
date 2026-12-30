@@ -4,6 +4,7 @@ import { env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
 import adminOperatorRoutes from "./routes/admin-operators.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
+import adminAnalyticsRoutes from "./routes/admin-analytics.routes.js";
 import areaRoutes from "./routes/area.routes.js";
 import categoryRoutes from "./routes/category.routes.js";
 import customerRoutes from "./routes/customer.routes.js";
@@ -54,6 +55,7 @@ app.use("/api", areaRoutes);
 app.use("/api/customer", customerRoutes);
 app.use("/api/operator", operatorRoutes);
 app.use("/api/payments", paymentRouter);
+app.use("/api/admin", adminAnalyticsRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/admin", adminOperatorRoutes);
 
