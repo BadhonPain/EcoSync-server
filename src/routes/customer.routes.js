@@ -385,8 +385,24 @@ router.get(
     const { filter, sort } = buildRequestListQuery(req.query, ["requestNumber"]);
     filter["customer.userId"] = new mongoose.Types.ObjectId(req.user.id);
 
-    const requests = await CollectionRequest.find(filter).sort(sort).lean();
-    res.json({ success: true, data: requests.map(serializeRequest) });
+    const wantsPage = req.query.page !== undefined || req.query.limit !== undefined;
+    if (!wantsPage) {
+      const requests = await CollectionRequest.find(filter).sort(sort).lean();
+      return res.json({ success: true, data: requests.map(serializeRequest) });
+    }
+
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
+    const skip = (page - 1) * limit;
+    const [total, requests] = await Promise.all([
+      CollectionRequest.countDocuments(filter),
+      CollectionRequest.find(filter).sort(sort).skip(skip).limit(limit).lean(),
+    ]);
+    res.json({
+      success: true,
+      data: requests.map(serializeRequest),
+      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
+    });
   })
 );
 
