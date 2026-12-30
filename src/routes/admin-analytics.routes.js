@@ -115,7 +115,19 @@ router.get(
               paidRevenue: { $sum: { $cond: [{ $eq: ["$paymentStatus", "PAID"] }, { $ifNull: ["$finalTotal", 0] }, 0] } },
             } }
           ],
+          inRange: [
+            { $match: createdMatch },
+            { $group: {
+              _id: null,
+              requestsInRange: { $sum: 1 },
+              completedInRange: { $sum: { $cond: [{ $eq: ["$status", "COMPLETED"] }, 1, 0] } },
+              collectedInRange: { $sum: { $cond: [{ $in: ["$status", ["COLLECTED","AWAITING_PAYMENT","PAID","COMPLETED"]] }, 1, 0] } },
+              pendingInRange: { $sum: { $cond: [{ $eq: ["$status", "REQUESTED"] }, 1, 0] } },
+              paidRevenueInRange: { $sum: { $cond: [{ $eq: ["$paymentStatus", "PAID"] }, { $ifNull: ["$finalTotal", 0] }, 0] } },
+            } }
+          ],
           weights: [
+            { $match: createdMatch },
             { $unwind: "$items" },
             { $match: { "items.actualWeightKg": { $type: "number" } } },
             { $group: {
@@ -124,18 +136,16 @@ router.get(
               totalRecycledKg: { $sum: { $cond: [{ $eq: ["$status", "COMPLETED"] }, "$items.actualWeightKg", 0] } },
               totalEstimatedKg: { $sum: { $ifNull: ["$items.estimatedWeightKg", 0] } },
             } }
-          ],
-          inRange: [
-            { $match: createdMatch },
-            { $group: { _id: null, requestsInRange: { $sum: 1 } } }
           ]
         } }
       ]),
       CollectionRequest.aggregate([
+        { $match: createdMatch },
         { $group: { _id: "$status", count: { $sum: 1 } } },
         { $sort: { count: -1 } }
       ]),
       CollectionRequest.aggregate([
+        { $match: createdMatch },
         { $unwind: "$items" },
         { $group: {
           _id: { categoryId: "$items.categoryId", name: "$items.name" },
@@ -222,11 +232,12 @@ router.get(
           totalRequests: overall.totalRequests || 0,
           pendingRequests: overall.pendingRequests || 0,
           approvedRequests: overall.approvedRequests || 0,
-          collectedCollections: overall.collectedCollections || 0,
-          completedCollections: overall.completedCollections || 0,
+          collectedCollections: inRange.collectedInRange || 0,
+          completedCollections: inRange.completedInRange || 0,
           cancelledRequests: overall.cancelledRequests || 0,
           rejectedRequests: overall.rejectedRequests || 0,
           paidRevenue: Number((overall.paidRevenue || 0).toFixed(2)),
+          paidRevenueInRange: Number((inRange.paidRevenueInRange || 0).toFixed(2)),
           totalCollectedKg,
           totalRecycledKg,
           totalEstimatedKg: Number((weights.totalEstimatedKg || 0).toFixed(2)),
