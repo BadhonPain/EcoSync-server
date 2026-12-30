@@ -1,21 +1,33 @@
 import mongoose from "mongoose";
 import { env } from "../config/env.js";
 
+let cached;
+
 export async function connectDB() {
+  if (mongoose.connection.readyState === 1 && mongoose.connection.db) {
+    return mongoose.connection;
+  }
+  if (cached) return cached;
+
   mongoose.set("strictQuery", true);
-  const connection = await mongoose.connect(env.mongodbUri, {
-    dbName: env.dbName,
-    serverSelectionTimeoutMS: 10_000,
-  });
+  cached = mongoose
+    .connect(env.mongodbUri, {
+      dbName: env.dbName,
+      serverSelectionTimeoutMS: 10_000,
+    })
+    .then(async (connection) => {
+      await connection.connection.db.admin().ping();
+      console.log(
+        `[db] MongoDB connected (${connection.connection.host}/${connection.connection.name})`
+      );
+      return connection.connection;
+    })
+    .catch((error) => {
+      cached = undefined;
+      throw error;
+    });
 
-  // Confirm the connection can actually serve commands before accepting traffic.
-  await connection.connection.db.admin().ping();
-
-  console.log(
-    `[db] MongoDB connected (${connection.connection.host}/${connection.connection.name})`
-  );
-
-  return connection.connection;
+  return cached;
 }
 
 export function getDb() {
