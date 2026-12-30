@@ -42,4 +42,13 @@ export const env = {
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET?.trim() || "",
   stripeCurrency: (process.env.STRIPE_CURRENCY?.trim() || "usd").toLowerCase(),
   imgbbApiKey: process.env.IMGBB_API_KEY?.trim() || "",
+  aiApiKey:
+    process.env.GEMINI_API_KEY?.trim() ||
+    process.env.AI_API_KEY?.trim() ||
+    "",
+  aiModel:
+    process.env.GEMINI_MODEL?.trim() ||
+    process.env.GEMINI_MODEl?.trim() ||
+    process.env.AI_MODEL?.trim() ||
+    "gemini-2.0-flash",
 };

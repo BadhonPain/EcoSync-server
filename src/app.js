@@ -13,6 +13,7 @@ import notificationRoutes from "./routes/notification.routes.js";
 import operatorRoutes from "./routes/operator.routes.js";
 import { paymentRouter, paymentWebhookRouter } from "./routes/payment.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
+import assistantRoutes from "./routes/assistant.routes.js";
 import { AppError } from "./utils/AppError.js";
 
 const app = express();
@@ -45,6 +46,7 @@ app.use("/api", healthRoutes);
 app.use("/api", meRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api", uploadRoutes);
+app.use("/api/assistant", assistantRoutes);
 app.use("/api", categoryRoutes);
 app.use("/api", areaRoutes);
 app.use("/api/customer", customerRoutes);
